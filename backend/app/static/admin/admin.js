@@ -507,7 +507,10 @@ function applyRoleNavigation(user) {
 
     const isAdmin =
         user.role === "admin";
-
+        const canViewMetrics = (
+            user.role === "admin"
+            || user.role === "senior_reviewer"
+        );
     const isReviewer = (
         user.role === "reviewer"
         || user.role === "senior_reviewer"
@@ -522,7 +525,11 @@ function applyRoleNavigation(user) {
             option.disabled = false;
             return;
         }
-
+        if (requiredRole === "metrics") {
+            option.hidden = !canViewMetrics;
+            option.disabled = !canViewMetrics;
+            return;
+        }
         if (
             requiredRole === "admin"
             && !isAdmin
@@ -549,7 +556,7 @@ function applyRoleNavigation(user) {
     });
 
 
-    if (isAdmin) {
+    if (canViewMetrics) {
         select.value = "overview";
     } else {
         select.value = "recent-reports";
@@ -585,6 +592,10 @@ async function loadCurrentUser() {
     const isAdmin = (
         currentUser.role === "admin"
     );
+    const canViewMetrics = (
+        currentUser.role === "admin"
+        || currentUser.role === "senior_reviewer"
+    );
     const canAssign = (
         currentUser.role === "admin"
         || currentUser.role === "senior_reviewer"
@@ -605,8 +616,16 @@ async function loadCurrentUser() {
         "risk-distribution-section"
     ).classList.toggle(
         "hidden",
-        !isAdmin
+        !canViewMetrics
     );
+    document.querySelectorAll(
+        ".metrics-only"
+    ).forEach(element => {
+        element.classList.toggle(
+            "hidden",
+            !canViewMetrics
+        );
+    });
     document.querySelectorAll(
         ".admin-only"
     ).forEach(element => {
@@ -644,15 +663,15 @@ async function loadMetrics() {
         periodFilter.value
     );
 
-    const isAdmin = (
+    const canViewMetrics = (
         currentUser?.role === "admin"
+        || currentUser?.role === "senior_reviewer"
     );
-
     // ==========================================
     // ADMIN
     // ==========================================
 
-    if (isAdmin) {
+    if (canViewMetrics) {
         const response = await apiFetch(
             `/reports/admin/metrics?days=${days}`
         );
@@ -728,7 +747,9 @@ async function loadMetrics() {
                 data.risk_distribution?.critical ?? 0
             );
 
-        return;
+            if (currentUser?.role === "admin") {
+                return;
+            }
     }
 
 

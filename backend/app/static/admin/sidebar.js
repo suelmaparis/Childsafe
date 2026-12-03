@@ -275,7 +275,7 @@ function organizeOverview() {
 
     // Criar o painel do gráfico circular.
     const confirmationPanel = document.createElement("section");
-    confirmationPanel.className = "panel confirmation-panel admin-only";
+    confirmationPanel.className = "panel confirmation-panel metrics-only";
 
     const confirmationHeader = document.createElement("div");
     confirmationHeader.className = "panel-header";

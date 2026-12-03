@@ -128,7 +128,7 @@
                     <!-- ADMIN -->
                     <option
                         value="overview"
-                        data-role="admin"
+                        data-role="metrics"
                     >
                         Overview
                     </option>
@@ -211,15 +211,15 @@
                     <!-- METRICS -->
             <section class="metrics-grid">
 
-                <!-- ADMIN ONLY -->
-                <article
-                    class="metric-card metric-filter admin-only"
-                    data-report-filter="all"
-                >
-                    <span>Total reports</span>
-                    <strong id="metric-total">0</strong>
-                </article>
 
+                <!-- ADMIN + SENIOR REVIEWER -->
+                <article
+                class="metric-card metric-filter metrics-only"
+                data-report-filter="all"
+                >
+                <span>Total reports</span>
+                <strong id="metric-total">0</strong>
+                </article>
 
                 <!-- ADMIN + REVIEWER -->
                 <article
@@ -283,7 +283,7 @@
 
                 <!-- ADMIN ONLY -->
                <!-- CONFIRMATION RATE — DONUT CHART -->
-            <article class="metric-card confirmation-card admin-only">
+               <article class="metric-card confirmation-card metrics-only">
 
                 <span>Confirmation rate</span>
 
