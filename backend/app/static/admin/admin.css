@@ -1340,10 +1340,9 @@ td {
 
 .dashboard-logo {
     display: block;
-
-    width: 145px;
+    width: 210px;
+    max-width: 100%;
     height: auto;
-
     object-fit: contain;
 }
 .login-brand {
@@ -1357,8 +1356,9 @@ td {
 .login-brand img {
     display: block;
 
-    width: 160px;
-    height: 50px;
+    width: 350px;
+    max-width: 100%;
+    height: auto;
 
     object-fit: contain;
     object-position: center;
