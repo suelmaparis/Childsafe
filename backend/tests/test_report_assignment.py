@@ -76,21 +76,160 @@ def test_admin_can_assign_report(
         ]["username"]
         == "assignment_reviewer"
     )
-def test_reviewer_cannot_assign_report(
+def test_reviewer_can_assign_report_to_self(
     client,
     auth_headers,
+    reviewer_user,
+    db_session,
 ):
+    created = client.post(
+        "/reports/",
+        json={
+            "platform": "Instagram",
+            "url": "https://example.com/self-assignment",
+            "reason": "potential_child_exposure",
+            "description": "Self-assignment test.",
+        },
+    )
+
+    assert created.status_code == 200
+
+    report_id = int(
+        created.json()["report_id"].replace("CV-", "")
+    )
+
     response = client.patch(
-        "/reports/1/assign",
+        f"/reports/{report_id}/assign",
         headers=auth_headers,
         json={
-            "reviewer_id": 1,
+            "reviewer_id": reviewer_user.id,
+        },
+    )
+
+    assert response.status_code == 200
+
+    assert (
+        response.json()["assigned_reviewer"]["id"]
+        == reviewer_user.id
+    )
+
+    from app.models.report import Report
+
+    db_session.expire_all()
+
+    report = db_session.get(Report, report_id)
+
+    assert report.assigned_reviewer_id == reviewer_user.id
+
+
+def test_reviewer_cannot_assign_report_to_another(
+    client,
+    auth_headers,
+    admin_auth_headers,
+):
+    another = client.post(
+        "/auth/reviewers",
+        headers=admin_auth_headers,
+        json={
+            "username": "another_reviewer",
+            "password": "AnotherReviewer123!",
+            "role": "reviewer",
+        },
+    )
+
+    assert another.status_code == 201
+
+    created = client.post(
+        "/reports/",
+        json={
+            "platform": "Instagram",
+            "url": "https://example.com/forbidden-assignment",
+            "reason": "potential_child_exposure",
+            "description": "Forbidden assignment test.",
+        },
+    )
+
+    assert created.status_code == 200
+
+    report_id = int(
+        created.json()["report_id"].replace("CV-", "")
+    )
+
+    response = client.patch(
+        f"/reports/{report_id}/assign",
+        headers=auth_headers,
+        json={
+            "reviewer_id": another.json()["id"],
         },
     )
 
     assert response.status_code == 403
 
 
+def test_reviewer_cannot_take_assigned_report(
+    client,
+    auth_headers,
+    reviewer_user,
+    admin_auth_headers,
+    db_session,
+):
+    another = client.post(
+        "/auth/reviewers",
+        headers=admin_auth_headers,
+        json={
+            "username": "assigned_reviewer",
+            "password": "AssignedReviewer123!",
+            "role": "reviewer",
+        },
+    )
+
+    assert another.status_code == 201
+
+    another_id = another.json()["id"]
+
+    created = client.post(
+        "/reports/",
+        json={
+            "platform": "Instagram",
+            "url": "https://example.com/assigned-report",
+            "reason": "potential_child_exposure",
+            "description": "Assignment protection test.",
+        },
+    )
+
+    assert created.status_code == 200
+
+    report_id = int(
+        created.json()["report_id"].replace("CV-", "")
+    )
+
+    assigned = client.patch(
+        f"/reports/{report_id}/assign",
+        headers=admin_auth_headers,
+        json={
+            "reviewer_id": another_id,
+        },
+    )
+
+    assert assigned.status_code == 200
+
+    response = client.patch(
+        f"/reports/{report_id}/assign",
+        headers=auth_headers,
+        json={
+            "reviewer_id": reviewer_user.id,
+        },
+    )
+
+    assert response.status_code == 409
+
+    from app.models.report import Report
+
+    db_session.expire_all()
+
+    report = db_session.get(Report, report_id)
+
+    assert report.assigned_reviewer_id == another_id
 def test_assign_unknown_reviewer_returns_404(
     client,
     admin_auth_headers,
@@ -321,4 +460,103 @@ def test_reviewer_cannot_review_report_assigned_to_another(
             "This report is assigned "
             "to another reviewer."
         )
+    )
+
+def test_senior_reviewer_can_assign_report_to_self(
+    client,
+    admin_auth_headers,
+):
+    senior = client.post(
+        "/auth/reviewers",
+        headers=admin_auth_headers,
+        json={
+            "username": "senior_assignment",
+            "password": "SeniorAssignment123!",
+            "role": "senior_reviewer",
+        },
+    )
+
+    assert senior.status_code == 201
+
+    senior_id = senior.json()["id"]
+
+    senior_headers = login_reviewer(
+        client,
+        "senior_assignment",
+        "SeniorAssignment123!",
+    )
+
+    created = client.post(
+        "/reports/",
+        json={
+            "platform": "Instagram",
+            "url": "https://example.com/senior-assignment",
+            "reason": "potential_child_exposure",
+            "description": "Senior self-assignment test.",
+        },
+    )
+
+    assert created.status_code == 200
+
+    report_id = int(
+        created.json()["report_id"].replace("CV-", "")
+    )
+
+    response = client.patch(
+        f"/reports/{report_id}/assign",
+        headers=senior_headers,
+        json={
+            "reviewer_id": senior_id,
+        },
+    )
+
+    assert response.status_code == 200
+
+    assert (
+        response.json()["assigned_reviewer"]["id"]
+        == senior_id
+    )
+def test_senior_reviewer_can_list_assignment_reviewers(
+    client,
+    admin_auth_headers,
+):
+    senior = client.post(
+        "/auth/reviewers",
+        headers=admin_auth_headers,
+        json={
+            "username": "senior_list",
+            "password": "SeniorList123!",
+            "role": "senior_reviewer",
+        },
+    )
+
+    assert senior.status_code == 201
+
+    senior_headers = login_reviewer(
+        client,
+        "senior_list",
+        "SeniorList123!",
+    )
+
+    response = client.get(
+        "/auth/reviewers",
+        headers=senior_headers,
+    )
+
+    assert response.status_code == 200
+
+    reviewers = response.json()
+
+    assert any(
+        reviewer["id"] == senior.json()["id"]
+        for reviewer in reviewers
+    )
+
+    assert all(
+        reviewer["is_active"]
+        and reviewer["role"] in {
+            "reviewer",
+            "senior_reviewer",
+        }
+        for reviewer in reviewers
     )

@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>ChildSafe — Institution Dashboard</title>
+
+    <link
+        rel="stylesheet"
+        href="/static/admin/admin.css?v=institution-1"
+    >
+</head>
+
+<body>
+
+    <div id="app">
+
+        <p id="institution-loading" role="status">
+            Loading dashboard...
+        </p>
+
+        <section
+            id="dashboard-view"
+            class="view hidden"
+        >
+
+            <!-- SIDEBAR -->
+
+            <aside
+                class="admin-sidebar"
+                id="admin-sidebar"
+            >
+
+            <nav
+            class="sidebar-navigation"
+            id="sidebar-navigation"
+            aria-label="Institution navigation"
+        ></nav>
+
+                <div class="sidebar-footer"></div>
+
+            </aside>
+
+            <!-- HEADER -->
+
+            <header class="topbar">
+
+                <div class="dashboard-brand">
+
+                    <img
+                        src="/static/brand/childsafe-logo.png"
+                        alt="ChildSafe"
+                        class="dashboard-logo"
+                    >
+
+                </div>
+
+                <div class="topbar-actions">
+
+                    <div class="topbar-datetime">
+                        <span id="topbar-date"></span>
+                        <strong id="topbar-time"></strong>
+                    </div>
+                    <div class="topbar-profile">
+
+                        <span
+                            class="topbar-avatar"
+                            aria-hidden="true"
+                        >●</span>
+
+                        <div id="current-user"></div>
+
+                    </div>
+
+                    <select id="dashboard-section-select">
+                        <option value="overview">
+                            Overview
+                        </option>
+
+                        <option value="assigned-reports">
+                            Assigned reports
+                        </option>
+                    </select>
+
+                </div>
+
+                <button
+                    id="logout-button"
+                    type="button"
+                    class="secondary-button"
+                >
+                    Logout
+                </button>
+
+            </header>
+
+            <!-- DASHBOARD -->
+
+            <main class="dashboard">
+
+                <section id="institution-overview">
+
+                    <div class="metrics-grid">
+
+                        <article
+                            class="metric-card"
+                            data-report-filter="all"
+                        >
+                            <span>Assigned reports</span>
+                            <strong id="metric-total">0</strong>
+                        </article>
+
+                        <article
+                            class="metric-card"
+                            data-report-filter="pending"
+                        >
+                            <span>Pending</span>
+                            <strong id="metric-pending">0</strong>
+                        </article>
+
+                        <article
+                            class="metric-card"
+                            data-report-filter="urgent"
+                        >
+                            <span>Urgent pending</span>
+                            <strong id="metric-urgent">0</strong>
+                        </article>
+
+                        <article
+                            class="metric-card"
+                            data-report-filter="under_review"
+                        >
+                            <span>Under review</span>
+                            <strong id="metric-under-review">0</strong>
+                        </article>
+
+                        <article
+                            class="metric-card"
+                            data-report-filter="reviewed"
+                        >
+                            <span>Reviewed</span>
+                            <strong id="metric-reviewed">0</strong>
+                        </article>
+
+                        <article
+                            class="metric-card"
+                            data-report-filter="confirmed"
+                        >
+                            <span>Confirmed</span>
+                            <strong id="metric-confirmed">0</strong>
+                        </article>
+
+                    </div>
+
+                    <div id="overview-section">
+
+                        <div
+                            id="overview-panels"
+                            class="overview-panels institution-overview-panels"
+                        >
+
+                            <!-- CONFIRMATION RATE -->
+
+                            <section class="panel confirmation-panel">
+
+                                <div class="panel-header">
+                                    <h2>Confirmation rate</h2>
+                                </div>
+
+                                <article class="metric-card confirmation-card">
+
+                                    <div
+                                        class="confirmation-donut"
+                                        id="confirmation-donut"
+                                    >
+                                        <div class="confirmation-donut-inner">
+                                            <strong id="metric-confirmation-rate">
+                                                0%
+                                            </strong>
+                                        </div>
+                                    </div>
+
+                                </article>
+
+                            </section>
+
+                            <!-- RISK DISTRIBUTION -->
+
+                            <section
+                                class="panel"
+                                id="risk-distribution-section"
+                            >
+
+                                <div class="panel-header">
+                                    <h2>Risk distribution</h2>
+                                </div>
+
+                                <div id="risk-distribution">
+
+                                    <div class="risk-row">
+                                        <span>Low</span>
+                                        <strong id="risk-low">0</strong>
+                                    </div>
+
+                                    <div class="risk-row">
+                                        <span>Medium</span>
+                                        <strong id="risk-medium">0</strong>
+                                    </div>
+
+                                    <div class="risk-row">
+                                        <span>High</span>
+                                        <strong id="risk-high">0</strong>
+                                    </div>
+
+                                    <div class="risk-row">
+                                        <span>Critical</span>
+                                        <strong id="risk-critical">0</strong>
+                                    </div>
+
+                                </div>
+
+                            </section>
+
+                        </div>
+
+                    </div>
+
+                </section>
+                <!-- ASSIGNED REPORTS -->
+
+                <section
+                    id="institution-reports-panel"
+                    class="panel"
+                >
+
+                    <div class="panel-header">
+
+                        <h2>Assigned reports</h2>
+
+                        <button
+                            id="refresh-reports-button"
+                            type="button"
+                            class="secondary-button"
+                        >
+                            Refresh
+                        </button>
+
+                    </div>
+
+                    <p
+                        id="institution-dashboard-message"
+                        class="form-message"
+                        role="status"
+                    ></p>
+
+                    <div
+                        id="institution-reports-list"
+                        class="table-wrapper"
+                    ></div>
+
+                </section>
+
+               <!-- REPORT DETAILS -->
+
+<section id="report-review-panel" class="panel hidden">
+
+    <div class="panel-header report-review-header">
+
+        <div class="report-header-identity">
+
+            <div class="report-header-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.8"
+                     stroke-linecap="round"
+                     stroke-linejoin="round">
+
+                    <rect x="5" y="4" width="14" height="17" rx="2"/>
+                    <path d="M9 4.5V3h6v1.5"/>
+                    <path d="M9 10h6M9 14h6M9 18h4"/>
+
+                </svg>
+            </div>
+
+            <div class="report-header-title">
+                <h2>Report Review</h2>
+                <p id="institution-report-title"></p>
+            </div>
+
+        </div>
+
+        <div class="report-header-actions">
+            <button
+                id="download-institution-pdf"
+                type="button"
+                class="secondary-button"
+            >
+                Download PDF
+            </button>
+            <button
+                id="close-institution-report"
+                type="button"
+                class="secondary-button"
+            >
+                Close
+            </button>
+
+        </div>
+
+    </div>
+
+    <!-- RISK SUMMARY -->
+
+    <div class="report-risk-summary">
+
+        <div class="report-risk-card report-risk-level-card">
+            <span>Risk level</span>
+            <strong id="report-summary-risk-level">—</strong>
+        </div>
+
+        <div class="report-risk-card report-risk-score-card">
+            <span>Risk score</span>
+            <strong id="report-summary-risk-score">—</strong>
+        </div>
+
+        <div class="report-risk-card report-risk-confidence-card">
+            <span>Confidence</span>
+            <strong id="report-summary-confidence">—</strong>
+        </div>
+
+    </div>
+
+    <!-- REPORT INFORMATION -->
+
+    <div id="report-details"></div>
+
+    <!-- INSTITUTIONAL REVIEW -->
+
+    <div class="review-form-section">
+
+        <h3>Institutional Review</h3>
+
+        <form id="institution-review-form">
+
+            <label>
+                New status
+
+                <select
+                    id="institution-review-status"
+                    required
+                ></select>
+            </label>
+
+            <label>
+                Notes
+
+                <textarea
+                    id="institution-review-notes"
+                    rows="4"
+                ></textarea>
+            </label>
+
+            <button
+                id="save-institution-review"
+                type="submit"
+            >
+                Submit review
+            </button>
+
+            <p
+                id="institution-review-message"
+                class="form-message"
+                role="status"
+            ></p>
+
+        </form>
+
+    </div>
+
+    <!-- REVIEW HISTORY -->
+
+    <div class="review-history-section">
+
+        <h3>Institutional Review History</h3>
+
+        <div
+            id="institution-review-history"
+            class="table-wrapper"
+        ></div>
+
+    </div>
+
+</section>
+
+            </main>
+
+        </section>
+
+    </div>
+
+    <script
+    src="/static/admin/institution.js?v=2"
+    defer
+></script>
+
+<script
+    src="/static/admin/sidebar.js?v=2"
+    defer
+></script>
+</body>
+
+</html>

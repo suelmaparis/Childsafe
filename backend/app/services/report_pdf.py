@@ -42,8 +42,16 @@ def _parsed_reasons(raw):
         return [str(item) for item in parsed] or ['Não fornecidos']
     return [str(parsed)] if parsed else ['Não fornecidos']
 
-
-def generate_report_pdf(report, ai_analyses=None, reviews=None, actions=None, evidences=None):
+def generate_report_pdf(
+    report,
+    ai_analyses=None,
+    reviews=None,
+    actions=None,
+    evidences=None,
+    *,
+    institution_context=None,
+):
+    institutional = institution_context is not None
     buffer = BytesIO()
     document = SimpleDocTemplate(
         buffer, pagesize=A4, rightMargin=38, leftMargin=38,
@@ -178,15 +186,67 @@ def generate_report_pdf(report, ai_analyses=None, reviews=None, actions=None, ev
     ], [width / 3] * 3))
     story.append(Spacer(1, 12))
 
-    reviewer = getattr(report, 'assigned_reviewer', None)
-    reviewer_name = None
-    if reviewer is not None:
-        reviewer_name = (getattr(reviewer, 'username', None)
-                         or getattr(reviewer, 'name', None)
-                         or getattr(reviewer, 'email', None)
-                         or f'ID {getattr(reviewer, "id", "?")}')
-    if not reviewer_name and getattr(report, 'assigned_reviewer_id', None):
-        reviewer_name = f'ID {report.assigned_reviewer_id}'
+    geographic_fields = [
+        ('Incident location', getattr(report, 'incident_location', None)),
+        ('Latitude', getattr(report, 'geo_latitude', None)),
+        ('Longitude', getattr(report, 'geo_longitude', None)),
+        ('Full location', getattr(report, 'geo_location_text', None)),
+        ('Geo source', getattr(report, 'geo_source', None)),
+        ('Verification status', getattr(report, 'geo_verification_status', None)),
+    ]
+
+    detection_fields = [
+        ('Detection source', getattr(report, 'detection_source', None)),
+        ('Confidence', confidence_text),
+        ('Signals', getattr(report, 'detection_signals', None)),
+    ]
+
+    if institutional:
+
+        assignment_title = 'Institution Assignment'
+
+        assignment_fields = [
+            ('Institution', institution_context.get('username')),
+            ('Review status', institution_context.get('status')),
+            ('Referred at (UTC)', _date(
+                institution_context.get('referred_at')
+            )),
+            ('Last reviewed (UTC)', _date(
+                institution_context.get('reviewed_at')
+            )),
+        ]
+
+    else:
+
+        geographic_fields.insert(
+            1,
+            ('Reporter location', getattr(report, 'reporter_location', None)),
+        )
+
+        detection_fields.append(
+            ('School signals', getattr(report, 'school_signals', None))
+        )
+
+        reviewer = getattr(report, 'assigned_reviewer', None)
+        reviewer_name = None
+
+        if reviewer is not None:
+            reviewer_name = (
+                getattr(reviewer, 'username', None)
+                or getattr(reviewer, 'name', None)
+                or getattr(reviewer, 'email', None)
+                or f'ID {getattr(reviewer, "id", "?")}'
+            )
+
+        if not reviewer_name and getattr(report, 'assigned_reviewer_id', None):
+            reviewer_name = f'ID {report.assigned_reviewer_id}'
+
+        assignment_title = 'Review Assignment'
+
+        assignment_fields = [
+            ('Assigned reviewer', reviewer_name),
+            ('Review status', getattr(report, 'review_status', None)),
+        ]
 
     cards = [
         card('Report Information', [
@@ -197,25 +257,9 @@ def generate_report_pdf(report, ai_analyses=None, reviews=None, actions=None, ev
             ('Source channel', getattr(report, 'source_channel', None)),
             ('Source reference', getattr(report, 'source_reference', None)),
         ]),
-        card('Geographic Information', [
-            ('Incident location', getattr(report, 'incident_location', None)),
-            ('Reporter location', getattr(report, 'reporter_location', None)),
-            ('Latitude', getattr(report, 'geo_latitude', None)),
-            ('Longitude', getattr(report, 'geo_longitude', None)),
-            ('Full location', getattr(report, 'geo_location_text', None)),
-            ('Geo source', getattr(report, 'geo_source', None)),
-            ('Verification status', getattr(report, 'geo_verification_status', None)),
-        ]),
-        card('Automated Detection', [
-            ('Detection source', getattr(report, 'detection_source', None)),
-            ('Confidence', confidence_text),
-            ('Signals', getattr(report, 'detection_signals', None)),
-            ('School signals', getattr(report, 'school_signals', None)),
-        ]),
-        card('Review Assignment', [
-            ('Assigned reviewer', reviewer_name),
-            ('Review status', getattr(report, 'review_status', None)),
-        ]),
+        card('Geographic Information', geographic_fields),
+        card('Automated Detection', detection_fields),
+        card(assignment_title, assignment_fields),
     ]
     for a, b in ((0, 2), (2, 4)):
         story.append(row_cards(cards[a:b], [width / 2, width / 2]))
@@ -249,6 +293,14 @@ def generate_report_pdf(report, ai_analyses=None, reviews=None, actions=None, ev
     story.extend([warning, Spacer(1, 10)])
 
     analyses = list(ai_analyses or [])
+    if institutional:
+        analyses = sorted(
+            analyses,
+            key=lambda analysis: (
+                analysis.created_at,
+                analysis.id,
+            ),
+        )[-1:]
     if not analyses:
         story.append(para('Não existem avaliações automáticas registadas.'))
     for index, analysis in enumerate(analyses):
@@ -284,56 +336,83 @@ def generate_report_pdf(report, ai_analyses=None, reviews=None, actions=None, ev
                 ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
             ]))
             story.extend([t, Spacer(1, 5)])
+    if not institutional:
+        section('Human Review History')
+        if not reviews:
+            story.append(para('Não existem revisões humanas registadas.'))
+        for idx, review in enumerate(reviews or [], 1):
+            story.append(card(f'Review {idx}', [
+                ('Reviewer', getattr(review, 'reviewer', None)),
+                ('Decision', getattr(review, 'decision', None)),
+                ('Previous status', getattr(review, 'previous_status', None)),
+                ('New status', getattr(review, 'new_status', None)),
+                ('Notes', getattr(review, 'notes', None)),
+                ('Review date (UTC)', _date(getattr(review, 'created_at', None))),
+            ]))
+            story.append(Spacer(1, 8))
 
-    section('Human Review History')
-    if not reviews:
-        story.append(para('Não existem revisões humanas registadas.'))
-    for idx, review in enumerate(reviews or [], 1):
-        story.append(card(f'Review {idx}', [
-            ('Reviewer', getattr(review, 'reviewer', None)),
-            ('Decision', getattr(review, 'decision', None)),
-            ('Previous status', getattr(review, 'previous_status', None)),
-            ('New status', getattr(review, 'new_status', None)),
-            ('Notes', getattr(review, 'notes', None)),
-            ('Review date (UTC)', _date(getattr(review, 'created_at', None))),
-        ]))
-        story.append(Spacer(1, 8))
+        section('Case Action History')
+        if not actions:
+            story.append(para('Não existem ações registadas.'))
+        for idx, action in enumerate(actions or [], 1):
+            story.append(card(f'Action {idx}', [
+                ('Action type', getattr(action, 'action_type', None)),
+                ('Status', getattr(action, 'status', None)),
+                ('Notes', getattr(action, 'notes', None)),
+                ('Destination', getattr(action, 'destination', None)),
+                ('Platform', getattr(action, 'platform', None)),
+                ('External reference', getattr(action, 'external_reference', None)),
+                ('External result', getattr(action, 'external_result', None)),
+                ('Created (UTC)', _date(getattr(action, 'created_at', None))),
+                ('Submitted (UTC)', _date(getattr(action, 'submitted_at', None))),
+                ('Responded (UTC)', _date(getattr(action, 'responded_at', None))),
+            ]))
+            story.append(Spacer(1, 8))
 
-    section('Case Action History')
-    if not actions:
-        story.append(para('Não existem ações registadas.'))
-    for idx, action in enumerate(actions or [], 1):
-        story.append(card(f'Action {idx}', [
-            ('Action type', getattr(action, 'action_type', None)),
-            ('Status', getattr(action, 'status', None)),
-            ('Notes', getattr(action, 'notes', None)),
-            ('Destination', getattr(action, 'destination', None)),
-            ('Platform', getattr(action, 'platform', None)),
-            ('External reference', getattr(action, 'external_reference', None)),
-            ('External result', getattr(action, 'external_result', None)),
-            ('Created (UTC)', _date(getattr(action, 'created_at', None))),
-            ('Submitted (UTC)', _date(getattr(action, 'submitted_at', None))),
-            ('Responded (UTC)', _date(getattr(action, 'responded_at', None))),
-        ]))
-        story.append(Spacer(1, 8))
+        section('Evidence Metadata')
+        story.append(para('Esta secção apresenta apenas os metadados das evidências registadas. '
+                        'Não inclui fotografias, vídeos ou ficheiros originais.', 'small'))
+        if not evidences:
+            story.append(para('Não existem evidências associadas registadas.'))
+        for idx, evidence in enumerate(evidences or [], 1):
+            story.append(card(f'Evidence {idx}', [
+                ('Evidence ID', getattr(evidence, 'id', None)),
+                ('Evidence type', getattr(evidence, 'evidence_type', None)),
+                ('Platform', getattr(evidence, 'platform', None)),
+                ('Source URL', getattr(evidence, 'source_url', None)),
+                ('External reference', getattr(evidence, 'external_reference', None)),
+                ('Content hash', getattr(evidence, 'content_hash', None)),
+                ('Notes', getattr(evidence, 'notes', None)),
+                ('Captured (UTC)', _date(getattr(evidence, 'captured_at', None))),
+            ]))
+            story.append(Spacer(1, 8))
+    else:
 
-    section('Evidence Metadata')
-    story.append(para('Esta secção apresenta apenas os metadados das evidências registadas. '
-                      'Não inclui fotografias, vídeos ou ficheiros originais.', 'small'))
-    if not evidences:
-        story.append(para('Não existem evidências associadas registadas.'))
-    for idx, evidence in enumerate(evidences or [], 1):
-        story.append(card(f'Evidence {idx}', [
-            ('Evidence ID', getattr(evidence, 'id', None)),
-            ('Evidence type', getattr(evidence, 'evidence_type', None)),
-            ('Platform', getattr(evidence, 'platform', None)),
-            ('Source URL', getattr(evidence, 'source_url', None)),
-            ('External reference', getattr(evidence, 'external_reference', None)),
-            ('Content hash', getattr(evidence, 'content_hash', None)),
-            ('Notes', getattr(evidence, 'notes', None)),
-            ('Captured (UTC)', _date(getattr(evidence, 'captured_at', None))),
-        ]))
-        story.append(Spacer(1, 8))
+        section('Institutional Review History')
+
+        history = institution_context.get('history') or []
+
+        if not history:
+            story.append(
+                para('No institutional reviews recorded.')
+            )
+
+        for idx, review in enumerate(history, 1):
+
+            story.append(card(f'Institutional Review {idx}', [
+                ('Previous status', getattr(
+                    review, 'previous_status', None
+                )),
+                ('New status', getattr(
+                    review, 'new_status', None
+                )),
+                ('Notes', getattr(review, 'notes', None)),
+                ('Review date (UTC)', _date(
+                    getattr(review, 'created_at', None)
+                )),
+            ]))
+
+            story.append(Spacer(1, 8))
 
     def decorate_page(pdf, doc):
         page_w, page_h = A4

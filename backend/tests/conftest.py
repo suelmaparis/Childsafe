@@ -1,6 +1,13 @@
+import os
+
+# Isolate tests from the application database
+# and disable background monitoring.
+os.environ["DATABASE_URL"] = "sqlite://"
+os.environ["MONITORING_ENABLED"] = "false"
+os.environ["CHILDSAFE_WEB_SCHEDULER_ENABLED"] = "false"
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -29,7 +36,17 @@ test_engine = create_engine(
     poolclass=StaticPool,
 )
 
+@event.listens_for(test_engine, "connect")
+def enable_test_foreign_keys(
+    dbapi_connection,
+    connection_record,
+):
+    cursor = dbapi_connection.cursor()
 
+    try:
+        cursor.execute("PRAGMA foreign_keys=ON")
+    finally:
+        cursor.close()
 TestingSessionLocal = sessionmaker(
     autocommit=False,
     autoflush=False,

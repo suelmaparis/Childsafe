@@ -782,6 +782,45 @@
                 </div>
 </div>
 </section>
+<section
+    id="institution-assignment-card"
+    class="report-assignment-card hidden"
+>
+    <h3>Institution Assignment</h3>
+
+    <div class="review-details-grid">
+        <div>
+            <small>Assigned institutions</small>
+
+            <div id="review-institution-assignment">
+                —
+            </div>
+        </div>
+
+        <div id="institution-assignment-controls">
+            <small>Assign institution</small>
+
+            <select id="assignment-institution-select">
+                <option value="">
+                    Select institution
+                </option>
+            </select>
+
+            <button
+                id="assign-institution-button"
+                type="button"
+                class="secondary-button"
+            >
+                Assign
+            </button>
+
+            <p
+                id="institution-assignment-message"
+                class="form-message"
+            ></p>
+        </div>
+    </div>
+</section>
     </div>
 </div>
 
@@ -1476,7 +1515,83 @@
                     <div class="panel-header">
                         <h2>Reviewers</h2>
                     </div>
+                    <form id="create-reviewer-form">
 
+                        <h3>Create account</h3>
+
+                        <div class="review-details-grid">
+
+                            <div>
+                                <label for="new-reviewer-username">
+                                    Username
+                                </label>
+
+                                <input
+                                    id="new-reviewer-username"
+                                    type="text"
+                                    minlength="3"
+                                    maxlength="100"
+                                    autocomplete="off"
+                                    required
+                                >
+                            </div>
+
+                            <div>
+                                <label for="new-reviewer-password">
+                                    Password
+                                </label>
+
+                                <input
+                                    id="new-reviewer-password"
+                                    type="password"
+                                    minlength="12"
+                                    maxlength="128"
+                                    autocomplete="new-password"
+                                    required
+                                >
+                            </div>
+
+                            <div>
+                                <label for="new-reviewer-role">
+                                    Role
+                                </label>
+
+                                <select id="new-reviewer-role" required>
+                                    <option value="reviewer">
+                                        Reviewer
+                                    </option>
+
+                                    <option value="senior_reviewer">
+                                        Senior Reviewer
+                                    </option>
+
+                                    <option value="admin">
+                                        Admin
+                                    </option>
+
+                                    <option value="institution_reviewer">
+                                        Institution Reviewer
+                                    </option>
+                                </select>
+                            </div>
+
+                        </div>
+
+                        <button
+                            id="create-reviewer-button"
+                            type="submit"
+                            class="primary-button"
+                        >
+                            Create account
+                        </button>
+
+                        <p
+                            id="create-reviewer-message"
+                            class="form-message"
+                            role="status"
+                        ></p>
+
+                    </form>
                     <div
                         id="reviewers-list"
                         class="table-wrapper"

@@ -1,7 +1,7 @@
 """Add report risk and review status
 
 Revision ID: 8a3ea96d536b
-Revises:
+Revises: 0a1b2c3d4e5f
 Create Date: 2026-08-16 14:13:03.698876
 
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 
 revision: str = "8a3ea96d536b"
-down_revision: Union[str, Sequence[str], None] = None
+down_revision: Union[str, Sequence[str], None] = "0a1b2c3d4e5f"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

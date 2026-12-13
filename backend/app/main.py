@@ -27,11 +27,13 @@ from app.api.monitoring import (
 from app.api.media import (
     router as media_router,
 )
-from app.core.init_db import init_db
+
 
 from slowapi.errors import RateLimitExceeded
+from app.api.institution import (
+    router as institution_router,
+)
 
-init_db()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     stop_event = threading.Event()
@@ -81,7 +83,7 @@ app.include_router(
 app.include_router(
     media_router
 )
-
+app.include_router(institution_router)
 app.state.limiter = limiter
 
 app.add_exception_handler(
@@ -111,7 +113,11 @@ def admin_dashboard():
     return FileResponse(
         "app/static/admin/index.html"
     )
-
+@app.get("/admin/institution", include_in_schema=False)
+def institution_dashboard():
+    return FileResponse(
+        "app/static/admin/institution.html"
+    )
 @app.get("/privacy", include_in_schema=False)
 def privacy_policy():
     return FileResponse(

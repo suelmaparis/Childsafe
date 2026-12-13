@@ -599,8 +599,8 @@ async function loadCurrentUser() {
     const canAssign = (
         currentUser.role === "admin"
         || currentUser.role === "senior_reviewer"
+        || currentUser.role === "reviewer"
     );
-
     const assignmentControls =
         document.getElementById(
             "admin-assignment-controls"
@@ -1115,6 +1115,69 @@ function updateStatusOptions(currentStatus) {
         select.appendChild(option);
     });
 }
+
+function renderInstitutionAssignments(actionsData) {
+    const container = document.getElementById(
+        "review-institution-assignment"
+    );
+
+    const select = document.getElementById(
+        "assignment-institution-select"
+    );
+
+    if (!container) {
+        return;
+    }
+
+    const referrals = (
+        actionsData?.history || []
+    ).filter(action =>
+        action.action_type === "institution_referral"
+        && action.status !== "cancelled"
+        && action.recipient_reviewer_id
+    );
+
+    container.replaceChildren();
+
+    if (select) {
+        Array.from(select.options).forEach(option => {
+            option.disabled = referrals.some(
+                action =>
+                    String(action.recipient_reviewer_id)
+                    === option.value
+            );
+        });
+
+        select.value = "";
+    }
+
+    if (!referrals.length) {
+        container.textContent = "Unassigned";
+        return;
+    }
+
+    referrals.forEach(action => {
+        const institutionName =
+            action.recipient_reviewer_username
+            || Array.from(select?.options || []).find(
+                option =>
+                    option.value ===
+                    String(action.recipient_reviewer_id)
+            )?.textContent
+            || `Institution #${action.recipient_reviewer_id}`;
+
+        const status = (
+            action.institution_review_status
+            || "pending"
+        ).replaceAll("_", " ");
+
+        const item = document.createElement("div");
+
+        item.textContent = `${institutionName} · ${status}`;
+
+        container.appendChild(item);
+    });
+}
 function renderReportActions(actionsData) {
     const container =
         document.getElementById(
@@ -1431,6 +1494,9 @@ async function openReport(reportId) {
     renderReportActions(
         data.actions
     );
+    renderInstitutionAssignments(
+        data.actions
+    );
     renderReportEvidence(
         data.evidence
     );
@@ -1557,7 +1623,28 @@ if (
 document.getElementById(
     "review-assignment"
 ).textContent = assignmentText;
+
+const institutionAssignmentCard =
     document.getElementById(
+        "institution-assignment-card"
+    );
+
+const canAssignInstitution = (
+    currentUser
+    && ["admin", "senior_reviewer"].includes(
+        currentUser.role
+    )
+    && currentStatus === "escalated"
+);
+
+if (institutionAssignmentCard) {
+    institutionAssignmentCard.classList.toggle(
+        "hidden",
+        !canAssignInstitution
+    );
+}
+
+document.getElementById(
         "review-source-type"
     ).textContent = (
         data.report?.source_type
@@ -1565,7 +1652,7 @@ document.getElementById(
             || "Unknown"
     );
 
-    document.getElementById(
+document.getElementById(
         "review-source-channel"
     ).textContent = (
         data.report?.source_channel
@@ -2065,6 +2152,90 @@ async function loadReviewQueue() {
         </table>
     `;
 }
+
+document.getElementById("create-reviewer-form")
+    ?.addEventListener("submit", async (event) => {
+
+        event.preventDefault();
+
+        if (!currentUser || currentUser.role !== "admin") {
+            return;
+        }
+
+        const form = event.currentTarget;
+
+        const username = document.getElementById(
+            "new-reviewer-username"
+        ).value.trim();
+
+        const password = document.getElementById(
+            "new-reviewer-password"
+        ).value;
+
+        const role = document.getElementById(
+            "new-reviewer-role"
+        ).value;
+
+        const button = document.getElementById(
+            "create-reviewer-button"
+        );
+
+        const message = document.getElementById(
+            "create-reviewer-message"
+        );
+
+        message.textContent = "";
+        button.disabled = true;
+
+        try {
+            const response = await apiFetch(
+                "/auth/reviewers",
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        username,
+                        password,
+                        role,
+                    }),
+                }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    typeof data.detail === "string"
+                        ? data.detail
+                        : "Unable to create account."
+                );
+            }
+
+            form.reset();
+
+            message.textContent =
+                "Account created successfully.";
+
+            try {
+                await loadReviewers();
+                await loadAssignmentReviewers();
+                await loadAssignmentInstitutions();
+                await loadAuditLog();
+            } catch {
+                message.textContent =
+                    "Account created. Refresh the dashboard to update the lists.";
+            }
+
+        } catch (error) {
+            message.textContent = error.message;
+
+        } finally {
+            button.disabled = false;
+        }
+    });
+
 async function loadReviewers() {
     if (
         !currentUser
@@ -2165,7 +2336,12 @@ async function loadAuditLog() {
 
 async function loadDashboard() {
     await loadCurrentUser();
+    if (currentUser.role === "institution_reviewer") {
+        window.location.replace("/admin/institution");
+        return false;
+    }
     await loadAssignmentReviewers();
+    await loadAssignmentInstitutions();
 
     // Primeiro carrega os reports,
     // porque os cards do reviewer dependem deles.
@@ -2183,17 +2359,30 @@ async function loadDashboard() {
         loadMonitoringStatus(),
         loadReviewAlerts(),
     ]);
+    return true;
 }
 
 
 async function showDashboard() {
-    loginView.classList.add("hidden");
-    dashboardView.classList.remove("hidden");
+    dashboardView.classList.add("hidden");
 
     try {
-        await loadDashboard();
+        const loaded = await loadDashboard();
+
+        if (!loaded) {
+            return;
+        }
+
+        loginView.classList.add("hidden");
+        dashboardView.classList.remove("hidden");
+
     } catch (error) {
         console.error(error);
+
+        dashboardView.classList.add("hidden");
+        loginView.classList.remove("hidden");
+
+        loginError.textContent = error.message;
     }
 }
 
@@ -3186,13 +3375,39 @@ function renderReviewerReportTable(
 }
 
 async function loadAssignmentReviewers() {
+    if (!currentUser) {
+        return;
+    }
+
+    const select = document.getElementById(
+        "assignment-reviewer-select"
+    );
+
+    select.innerHTML = `
+        <option value="">
+            Select reviewer
+        </option>
+    `;
+
+    // Regular reviewers can only assign themselves.
+    if (currentUser.role === "reviewer") {
+        const option = document.createElement("option");
+
+        option.value = currentUser.id;
+        option.textContent = (
+            `${currentUser.username} · Me`
+        );
+
+        select.appendChild(option);
+        select.value = String(currentUser.id);
+
+        return;
+    }
+
+    // Admins and senior reviewers can assign other reviewers.
     if (
-        !currentUser
-        || (
-            currentUser.role !== "admin"
-            && currentUser.role
-                !== "senior_reviewer"
-        )
+        currentUser.role !== "admin"
+        && currentUser.role !== "senior_reviewer"
     ) {
         return;
     }
@@ -3205,19 +3420,7 @@ async function loadAssignmentReviewers() {
         return;
     }
 
-    const reviewers =
-        await response.json();
-
-    const select =
-        document.getElementById(
-            "assignment-reviewer-select"
-        );
-
-    select.innerHTML = `
-        <option value="">
-            Select reviewer
-        </option>
-    `;
+    const reviewers = await response.json();
 
     reviewers
         .filter(
@@ -3225,30 +3428,67 @@ async function loadAssignmentReviewers() {
                 reviewer.is_active
                 && (
                     reviewer.role === "reviewer"
-                    || reviewer.role
-                        === "senior_reviewer"
+                    || reviewer.role === "senior_reviewer"
                 )
         )
         .forEach(reviewer => {
-            const option =
-                document.createElement(
-                    "option"
-                );
+            const option = document.createElement("option");
 
-            option.value =
-                reviewer.id;
+            option.value = reviewer.id;
 
             option.textContent = (
                 `${reviewer.username} · `
                 + reviewer.role
             );
 
-            select.appendChild(
-                option
-            );
+            select.appendChild(option);
         });
 }
+async function loadAssignmentInstitutions() {
+    const select = document.getElementById(
+        "assignment-institution-select"
+    );
 
+    if (!select) {
+        return;
+    }
+
+    select.innerHTML = `
+        <option value="">
+            Select institution
+        </option>
+    `;
+
+    if (
+        !currentUser
+        || !["admin", "senior_reviewer"].includes(
+            currentUser.role
+        )
+    ) {
+        return;
+    }
+
+    const response = await apiFetch(
+        "/institution/recipients"
+    );
+
+    if (!response.ok) {
+        throw new Error(
+            "Unable to load institutions."
+        );
+    }
+
+    const institutions = await response.json();
+
+    institutions.forEach(institution => {
+        const option = document.createElement("option");
+
+        option.value = institution.id;
+        option.textContent = institution.username;
+
+        select.appendChild(option);
+    });
+}
 async function assignReport(
     reportId,
     reviewerId,
@@ -3342,6 +3582,83 @@ document.getElementById(
         }
     }
 );
+document.getElementById(
+    "assign-institution-button"
+)?.addEventListener(
+    "click",
+    async () => {
+        const button = document.getElementById(
+            "assign-institution-button"
+        );
+
+        const message = document.getElementById(
+            "institution-assignment-message"
+        );
+
+        const select = document.getElementById(
+            "assignment-institution-select"
+        );
+
+        const institutionId = select.value;
+        const reportId = selectedReportId;
+
+        message.textContent = "";
+
+        if (
+            !currentUser
+            || !["admin", "senior_reviewer"].includes(
+                currentUser.role
+            )
+        ) {
+            message.textContent =
+                "Permission denied.";
+            return;
+        }
+
+        if (!reportId) {
+            message.textContent =
+                "No report selected.";
+            return;
+        }
+
+        if (!institutionId) {
+            message.textContent =
+                "Select an institution.";
+            return;
+        }
+
+        button.disabled = true;
+
+        try {
+            await createReportAction(
+                reportId,
+                "institution_referral",
+                null,
+                null,
+                null,
+                null,
+                null,
+                Number(institutionId),
+            );
+
+            if (selectedReportId === reportId) {
+                await openReport(reportId);
+
+                if (selectedReportId === reportId) {
+                    message.textContent =
+                        "Report assigned to institution.";
+                }
+            }
+
+        } catch (error) {
+            if (selectedReportId === reportId) {
+                message.textContent = error.message;
+            }
+        } finally {
+            button.disabled = false;
+        }
+    }
+);
 async function createReportAction(
     reportId,
     actionType,
@@ -3350,7 +3667,8 @@ async function createReportAction(
     platform,
     destination,
     externalResult,
-) {
+    recipientReviewerId = null,
+)  {
     const numericReportId =
         getNumericReportId(
             reportId
@@ -3384,6 +3702,11 @@ async function createReportAction(
 
                 external_result:
                     externalResult || null,
+
+                recipient_reviewer_id:
+                recipientReviewerId === null
+                    ? null
+                    : Number(recipientReviewerId),
             }),
         },
     );
@@ -3573,7 +3896,7 @@ if (updateActionBackdrop) {
         platform,
         destination,
         externalResult,
-    ) 
+    )
 {
     const numericReportId =
         getNumericReportId(

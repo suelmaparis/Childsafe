@@ -1,12 +1,6 @@
 import json
+from datetime import datetime, timedelta, timezone
 
-from app.services.public_report_deduplication import (
-    normalize_public_report_url,
-    public_report_reference,
-)
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy import or_
-from sqlalchemy import func
 from fastapi import (
     APIRouter,
     Depends,
@@ -19,16 +13,41 @@ from pydantic import (
     HttpUrl,
     field_validator,
 )
+from sqlalchemy import or_, func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
-from datetime import datetime, timedelta, timezone
+from app.api.auth import require_role
 from app.core.database import SessionLocal
+from app.geo.location_resolver import resolve_location
+
 from app.models.report import Report
 from app.models.report_ai_analysis import ReportAIAnalysis
 from app.models.report_review import ReportReview
-from app.api.auth import require_role
+from app.models.reviewer import Reviewer
+from app.models.report_action import ReportAction
+from app.models.report_evidence import ReportEvidence
+from app.models.institution_review_history import (
+    InstitutionReviewHistory,
+)
+
+from app.schemas.report_action import (
+    ReportActionCreate,
+    ReportActionUpdate,
+    ReportActionResponse,
+    InstitutionReviewUpdate,
+)
+from app.schemas.report_evidence import (
+    ReportEvidenceCreate,
+    ReportEvidenceResponse,
+)
+
+from app.services.public_report_deduplication import (
+    normalize_public_report_url,
+    public_report_reference,
+)
 from app.services.ai_risk_assessment import (
     AI_MODEL,
     assess_risk_with_ai,
@@ -46,26 +65,9 @@ from app.services.risk_assessment import assess_risk
 from app.services.risk_comparison import (
     compare_risk_assessments,
 )
-from app.api.auth import get_current_reviewer
-from app.models.reviewer import Reviewer
-from app.models.report_action import ReportAction
-
-from app.schemas.report_action import (
-    ReportActionCreate,
-    ReportActionUpdate,
-    ReportActionResponse,
-)
 from app.services.review_alerts import (
     get_review_alerts,
 )
-from app.models.report_evidence import ReportEvidence
-
-from app.schemas.report_evidence import (
-    ReportEvidenceCreate,
-    ReportEvidenceResponse,
-)
-from datetime import datetime, timezone
-from app.geo.location_resolver import resolve_location
 
 ALLOWED_EVIDENCE_TYPES = {
     "url_snapshot",
@@ -79,6 +81,7 @@ ALLOWED_ACTION_TYPES = {
     "platform_report",
     "icca_referral",
     "police_referral",
+    "institution_referral",
     "takedown_request",
     "evidence_preservation",
     "internal_escalation",
@@ -112,6 +115,7 @@ EXTERNAL_ACTION_TYPES = {
     "platform_report",
     "icca_referral",
     "police_referral",
+    "institution_referral",
     "takedown_request",
 }
 router = APIRouter(
@@ -332,6 +336,19 @@ def ensure_report_access(
     report: Report,
     reviewer: Reviewer,
 ):
+    if reviewer.role not in {
+        "admin",
+        "senior_reviewer",
+        "reviewer",
+    }:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Access to internal reports "
+                "is not allowed."
+            ),
+        )
+
     if reviewer.role == "reviewer":
         if report.review_status not in {
             "pending",
@@ -452,7 +469,7 @@ def get_latest_ai_analysis(
 def create_report_record(
     report: ReportCreate,
     db: Session,
-    
+
 ):
     """
     Create a child-safety report.
@@ -1210,8 +1227,12 @@ def review_report(
     review: ReportReviewCreate,
     db: Session = Depends(get_db),
     current_reviewer: Reviewer = Depends(
-        get_current_reviewer
-    ),
+    require_role(
+        "admin",
+        "senior_reviewer",
+        "reviewer",
+    )
+),
 ):
     allowed_statuses = {
         "under_review",
@@ -1306,10 +1327,39 @@ def review_report(
         and report.assigned_reviewer_id is None
         and review.new_status == "under_review"
     ):
-        report.assigned_reviewer_id = (
-            current_reviewer.id
+        updated = (
+            db.query(Report)
+            .filter(
+                Report.id == report_id,
+                (
+                    Report.assigned_reviewer_id.is_(None)
+                    | (
+                        Report.assigned_reviewer_id
+                        == current_reviewer.id
+                    )
+                ),
+            )
+            .update(
+                {
+                    Report.assigned_reviewer_id:
+                        current_reviewer.id
+                },
+                synchronize_session=False,
+            )
         )
 
+        if updated != 1:
+            db.rollback()
+
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "This report is already assigned "
+                    "to another reviewer."
+                ),
+            )
+
+        db.refresh(report)
 # --------------------------------------------------------
 # Create human review history
 # --------------------------------------------------------
@@ -1487,7 +1537,7 @@ def get_report_audit(
     ),
     db: Session = Depends(get_db),
 ):
-    
+
     """
     Read-only audit view for a report.
 
@@ -1733,6 +1783,7 @@ def get_report_audit(
         "external_reference": (
             action.external_reference
         ),
+
         "created_by_reviewer_id": (
             action.created_by_reviewer_id
         ),
@@ -1765,6 +1816,19 @@ def get_report_audit(
 
         "responded_at": (
             action.responded_at
+        ),
+                "recipient_reviewer_id": (
+            action.recipient_reviewer_id
+        ),
+
+        "recipient_reviewer_username": (
+            action.recipient_reviewer.username
+            if action.recipient_reviewer is not None
+            else None
+        ),
+
+        "institution_review_status": (
+            action.institution_review_status
         ),
     }
     for action in actions
@@ -1934,9 +1998,9 @@ def get_report_audit(
                 "history": (
                     review_history
                 ),
-                
+
             },
-              
+
             "queue_priority": {
                 "active": (
                     report.review_status
@@ -1971,7 +2035,7 @@ def get_report_audit(
                 evidence_history
             ),
         },
-            
+
     }
 
 @router.post(
@@ -2048,41 +2112,129 @@ def create_report_action(
                 "external actions."
             ),
         )
+    # ========================================================
+    # VALIDATE INSTITUTIONAL REFERRAL
+    # ========================================================
 
+    recipient = None
+
+    if action_data.action_type == "institution_referral":
+
+        if current_reviewer.role not in {
+            "admin",
+            "senior_reviewer",
+        }:
+            raise HTTPException(
+                status_code=403,
+                detail="Institutional referral is not allowed.",
+            )
+
+        if report.review_status != "escalated":
+            raise HTTPException(
+                status_code=409,
+                detail="The report must be escalated.",
+            )
+
+        if action_data.recipient_reviewer_id is None:
+            raise HTTPException(
+                status_code=422,
+                detail="An institutional recipient is required.",
+            )
+
+        recipient = db.get(
+            Reviewer,
+            action_data.recipient_reviewer_id,
+        )
+
+        if (
+            recipient is None
+            or recipient.role != "institution_reviewer"
+            or not recipient.is_active
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="Invalid institutional recipient.",
+            )
+        existing_referral = (
+            db.query(ReportAction)
+            .filter(
+                ReportAction.report_id == report.id,
+                ReportAction.action_type == "institution_referral",
+                ReportAction.recipient_reviewer_id == recipient.id,
+                ReportAction.status != "cancelled",
+            )
+            .first()
+        )
+
+        if existing_referral is not None:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "This report has already been "
+                    "referred to this institution."
+                ),
+            )
+    elif action_data.recipient_reviewer_id is not None:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "A recipient is only allowed "
+                "for institutional referrals."
+            ),
+        )
     action = ReportAction(
-    report_id=report.id,
-    action_type=(
-        action_data.action_type
-    ),
-    status="pending",
-    notes=action_data.notes,
-    external_reference=(
-        action_data.external_reference
-    ),
+        report_id=report.id,
+        action_type=action_data.action_type,
+        status="pending",
+        notes=action_data.notes,
+        external_reference=action_data.external_reference,
+        platform=action_data.platform,
+        destination=action_data.destination,
+        external_result=action_data.external_result,
 
-    platform=(
-        action_data.platform
-    ),
+        recipient_reviewer_id=(
+            recipient.id
+            if recipient is not None
+            else None
+        ),
 
-    destination=(
-        action_data.destination
-    ),
+        institution_review_status=(
+            "pending"
+            if recipient is not None
+            else None
+        ),
 
-    external_result=(
-        action_data.external_result
-    ),
+        created_by_reviewer_id=current_reviewer.id,
+    )
 
-    created_by_reviewer_id=(
-        current_reviewer.id
-    ),
-)
+    try:
+        db.add(action)
+        db.flush()
 
+        if recipient is not None:
+            history = InstitutionReviewHistory(
+                report_action_id=action.id,
+                reviewer_id=current_reviewer.id,
+                previous_status=None,
+                new_status="pending",
+                notes=None,
+            )
 
-    db.add(action)
-    db.commit()
-    db.refresh(action)
+            db.add(history)
+
+        db.commit()
+        db.refresh(action)
+
+    except Exception as exc:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to create report action.",
+        ) from exc
 
     return action
+
 @router.get(
     "/{report_id}/actions",
     response_model=list[
@@ -2829,6 +2981,7 @@ def assign_report(
         require_role(
             "admin",
             "senior_reviewer",
+            "reviewer",
         )
     ),
     db: Session = Depends(get_db),
@@ -2843,6 +2996,17 @@ def assign_report(
             status_code=404,
             detail="Report not found.",
         )
+
+    # Regular reviewers can only assign themselves.
+    if current_reviewer.role == "reviewer":
+        if assignment.reviewer_id != current_reviewer.id:
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "You can only assign reports "
+                    "to yourself."
+                ),
+            )
 
     reviewer = db.get(
         Reviewer,
@@ -2873,9 +3037,42 @@ def assign_report(
             ),
         )
 
-    report.assigned_reviewer_id = (
-        reviewer.id
-    )
+    # Prevent regular reviewers from taking
+    # reports assigned to another reviewer.
+    if current_reviewer.role == "reviewer":
+        updated = (
+            db.query(Report)
+            .filter(
+                Report.id == report_id,
+                (
+                    Report.assigned_reviewer_id.is_(None)
+                    | (
+                        Report.assigned_reviewer_id
+                        == current_reviewer.id
+                    )
+                ),
+            )
+            .update(
+                {
+                    Report.assigned_reviewer_id: reviewer.id
+                },
+                synchronize_session=False,
+            )
+        )
+
+        if updated != 1:
+            db.rollback()
+
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "This report is already assigned "
+                    "to another reviewer."
+                ),
+            )
+
+    else:
+        report.assigned_reviewer_id = reviewer.id
 
     db.commit()
     db.refresh(report)

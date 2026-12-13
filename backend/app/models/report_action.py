@@ -3,8 +3,10 @@ from datetime import datetime, timezone
 from sqlalchemy import (
     DateTime,
     ForeignKey,
+    Index,
     String,
     Text,
+    text,
 )
 from sqlalchemy.orm import (
     Mapped,
@@ -17,6 +19,23 @@ from app.core.database import Base
 
 class ReportAction(Base):
     __tablename__ = "report_actions"
+
+    __table_args__ = (
+        Index(
+            "uq_active_institution_referral",
+            "report_id",
+            "recipient_reviewer_id",
+            unique=True,
+            sqlite_where=text(
+                "action_type = 'institution_referral' "
+                "AND status != 'cancelled'"
+            ),
+            postgresql_where=text(
+                "action_type = 'institution_referral' "
+                "AND status != 'cancelled'"
+            ),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(
         primary_key=True,
@@ -74,7 +93,30 @@ class ReportAction(Base):
         DateTime(timezone=True),
         nullable=True,
     )
+    # ============================================================
+    # INSTITUTIONAL REFERRAL
+    # ============================================================
 
+    recipient_reviewer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("reviewers.id"),
+        nullable=True,
+        index=True,
+    )
+
+    institution_review_status: Mapped[str | None] = mapped_column(
+        String(30),
+        nullable=True,
+    )
+
+    institution_review_notes: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    institution_reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
     created_by_reviewer_id: Mapped[int] = mapped_column(
         ForeignKey("reviewers.id"),
         nullable=False,
@@ -108,4 +150,8 @@ class ReportAction(Base):
         foreign_keys=[
             created_by_reviewer_id
         ],
+    )
+    recipient_reviewer = relationship(
+        "Reviewer",
+        foreign_keys=[recipient_reviewer_id],
     )

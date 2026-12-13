@@ -254,6 +254,7 @@ def create_reviewer(
         "reviewer",
         "senior_reviewer",
         "admin",
+        "institution_reviewer",
     }
 
     username = (
@@ -350,16 +351,30 @@ def create_reviewer(
 # LIST REVIEWERS
 # ============================================================
 
-
 @router.get("/reviewers")
 def list_reviewers(
-    current_admin: Reviewer = Depends(
-        require_role("admin")
+    current_reviewer: Reviewer = Depends(
+        require_role(
+            "admin",
+            "senior_reviewer",
+        )
     ),
     db: Session = Depends(get_db),
 ):
+    query = db.query(Reviewer)
+
+    # Senior reviewers can only list active
+    # reviewers eligible for report assignment.
+    if current_reviewer.role == "senior_reviewer":
+        query = query.filter(
+            Reviewer.is_active.is_(True),
+            Reviewer.role.in_(
+                ["reviewer", "senior_reviewer"]
+            ),
+        )
+
     reviewers = (
-        db.query(Reviewer)
+        query
         .order_by(
             Reviewer.created_at.asc()
         )
@@ -376,8 +391,6 @@ def list_reviewers(
         }
         for reviewer in reviewers
     ]
-
-
 # ============================================================
 # UPDATE REVIEWER STATUS
 # ============================================================

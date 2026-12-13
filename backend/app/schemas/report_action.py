@@ -1,6 +1,7 @@
 from datetime import datetime
-
 from pydantic import BaseModel, Field
+
+from typing import Literal
 
 
 class ReportActionCreate(BaseModel):
@@ -19,8 +20,8 @@ class ReportActionCreate(BaseModel):
         max_length=255,
     )
     platform: str | None = Field(
-    default=None,
-    max_length=50,
+        default=None,
+        max_length=50,
     )
 
     destination: str | None = Field(
@@ -32,6 +33,12 @@ class ReportActionCreate(BaseModel):
         default=None,
         max_length=5000,
     )
+
+    recipient_reviewer_id: int | None = Field(
+        default=None,
+        gt=0,
+    )
+
 
 
 class ReportActionUpdate(BaseModel):
@@ -89,3 +96,20 @@ class ReportActionResponse(BaseModel):
 
     submitted_at: datetime | None
     responded_at: datetime | None
+
+    recipient_reviewer_id: int | None = None
+    institution_review_status: str | None = None
+    institution_review_notes: str | None = None
+    institution_reviewed_at: datetime | None = None
+
+class InstitutionReviewUpdate(BaseModel):
+    status: Literal[
+        "under_review",
+        "reviewed",
+        "confirmed",
+    ]
+
+    notes: str | None = Field(
+        default=None,
+        max_length=5000,
+    )

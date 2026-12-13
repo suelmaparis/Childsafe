@@ -4597,3 +4597,180 @@ td {
     font-size: 14px;
     cursor: pointer;
 }
+/* =========================================================
+   INSTITUTION ASSIGNMENT
+   ========================================================= */
+
+   #report-review-panel #institution-assignment-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+}
+
+#institution-assignment-controls > small {
+    grid-column: 1 / -1;
+}
+
+#assignment-institution-select {
+    width: 100%;
+    min-width: 0;
+}
+
+#assign-institution-button {
+    min-width: 90px;
+    white-space: nowrap;
+    padding: 10px 16px;
+}
+
+#institution-assignment-message {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    overflow-wrap: break-word;
+}
+
+#institution-assignment-message:empty {
+    display: none;
+}
+
+#review-institution-assignment {
+    min-width: 0;
+    text-align: right;
+    font-size: 0.84rem;
+    font-weight: 650;
+    color: #172b4d;
+}
+/* =========================================================
+   REVIEWER ACCOUNT CREATION
+   ========================================================= */
+
+   #create-reviewer-form {
+    padding: 24px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+#create-reviewer-form h3 {
+    margin: 0 0 20px;
+    color: #142b4b;
+    font-size: 1rem;
+    font-weight: 750;
+}
+
+#create-reviewer-form .review-details-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 18px;
+}
+
+#create-reviewer-form .review-details-grid > div {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 8px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+}
+
+#create-reviewer-form label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #334155;
+}
+
+#create-reviewer-form input,
+#create-reviewer-form select {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    min-height: 42px;
+}
+
+#create-reviewer-message {
+    margin: 12px 0 0;
+    font-size: 0.85rem;
+}
+
+#create-reviewer-message:empty {
+    display: none;
+}
+
+@media (max-width: 900px) {
+    #create-reviewer-form .review-details-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ==========================================================
+   INSTITUTION DASHBOARD
+   ========================================================== */
+
+   #institution-overview .institution-overview-panels {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 14px;
+    margin-top: 20px;
+}
+
+#institution-overview .institution-overview-panels > .panel {
+    min-width: 0;
+    margin: 0;
+}
+
+@media (max-width: 900px) {
+    #institution-overview .institution-overview-panels {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Institutional Review Form */
+
+#institution-review-form {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    width: 100%;
+}
+
+#institution-review-form > label {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+    font-weight: 600;
+}
+
+#institution-review-form select,
+#institution-review-form textarea {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+#institution-review-notes {
+    min-height: 120px;
+    padding: 12px 14px;
+    font-family: inherit;
+    font-size: 0.9rem;
+    line-height: 1.6;
+    text-align: justify;
+    resize: vertical;
+}
+
+#save-institution-review {
+    align-self: flex-start;
+    padding: 12px 22px;
+}
+
+#institution-review-message {
+    margin: 0;
+}
+
+#institution-review-message:empty {
+    display: none;
+}
