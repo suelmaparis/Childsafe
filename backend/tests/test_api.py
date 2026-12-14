@@ -635,7 +635,7 @@ def test_ai_analysis_is_persisted(
     analysis = analyses[0]
 
     assert analysis.report_id == report_id
-    assert analysis.model == "gpt-5-mini"
+    assert analysis.model == "gpt-6.1-terra"
     assert analysis.level == "high"
     assert analysis.score == 75
 

@@ -9,7 +9,7 @@ from openai import OpenAI
 load_dotenv()
 
 
-AI_MODEL = "gpt-5-mini"
+AI_MODEL = "gpt-6.1-terra"
 
 
 @dataclass
